@@ -1,0 +1,106 @@
+
+name: Exercice 3 - Build, Tests et Déploiement
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Environnement de déploiement"
+        required: true
+        type: choice
+        options:
+          - staging
+          - production
+
+jobs:
+
+  build:
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - run: npm ci
+
+      - run: npm run build
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: application
+          path: dist/
+          if-no-files-found: error
+
+
+  test:
+    needs: build
+
+    runs-on: ${{ matrix.os }}
+
+    permissions:
+      contents: read
+
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        os:
+          - ubuntu-latest
+          - windows-latest
+        node:
+          - 20
+          - 22
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: application
+          path: dist/
+
+      - run: npm ci
+
+      - run: npm test
+
+
+  deploy:
+    needs:
+      - build
+      - test
+
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    environment:
+      name: ${{ inputs.environment }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: application
+          path: dist/
+
+      - name: Afficher API_URL
+        run: echo "API_URL=${{ vars.API_URL }}"
+
+      - name: Résumé du déploiement
+        run: |
+          echo "## Déploiement" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Cible : ${{ inputs.environment }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- URL : ${{ vars.API_URL }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Commit : \`${{ github.sha }}\`" >> "$GITHUB_STEP_SUMMARY"
